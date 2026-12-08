@@ -12,7 +12,9 @@ export default defineConfig({
     },
     plugins: [
         vue(),
-        cssInjectedByJsPlugin()
+        cssInjectedByJsPlugin({
+            injectCode: (cssCode) => `globalThis.__rdfSketchRendererStyles = ${cssCode};`
+        })
     ],
     resolve: {
         alias: {

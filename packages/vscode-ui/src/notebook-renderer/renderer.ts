@@ -4,6 +4,9 @@ import AppVscode from '../vscode-webview/AppVscode.vue';
 
 // Make sure to import the CSS styles properly so they are bundled
 import '@/assets/main.css';
+import '../vscode-webview/vscode-theme.css';
+
+const rendererStyles = (globalThis as typeof globalThis & { __rdfSketchRendererStyles?: string }).__rdfSketchRendererStyles;
 
 export const activate: ActivationFunction = (_context) => {
     return {
@@ -24,29 +27,14 @@ export const activate: ActivationFunction = (_context) => {
             const iframeDoc = iframe.contentWindow?.document;
             if (!iframeDoc) return;
 
-            // 1) Copy stylesheets from parent document to iframe document 
-            // so our components get styled correctly!
-            const copyStyle = (el: Element) => {
-                if (!iframeDoc.head.querySelector(`style[data-vite-dev-id="${el.getAttribute('data-vite-dev-id')}"]`)) {
-                    iframeDoc.head.appendChild(el.cloneNode(true));
-                }
-            };
+            if (rendererStyles === undefined) {
+                throw new Error('RDF Sketch notebook renderer styles were not bundled');
+            }
+            const style = iframeDoc.createElement('style');
+            style.textContent = rendererStyles;
+            iframeDoc.head.appendChild(style);
 
-            // Copy existing styles
-            document.head.querySelectorAll('style, link[rel="stylesheet"]').forEach(copyStyle);
-
-            const headObserver = new MutationObserver((mutations) => {
-                mutations.forEach((mutation) => {
-                    mutation.addedNodes.forEach((node) => {
-                        if (node.nodeName === 'STYLE' || node.nodeName === 'LINK') {
-                            iframeDoc.head.appendChild(node.cloneNode(true));
-                        }
-                    });
-                });
-            });
-            headObserver.observe(document.head, { childList: true });
-
-            // 2) Keep the iframe's HTML class in sync with the parent's theme
+            // Keep the iframe's HTML class in sync with the parent's theme.
             const syncTheme = () => {
                 const parentIsDark = document.body.classList.contains('vscode-dark');
                 if (parentIsDark) {
@@ -56,23 +44,28 @@ export const activate: ActivationFunction = (_context) => {
                     iframeDoc.documentElement.classList.remove('vscode-dark');
                     iframeDoc.body.classList.remove('vscode-dark');
                 }
+
+                const parentStyles = getComputedStyle(document.body);
+                for (let index = 0; index < parentStyles.length; index += 1) {
+                    const property = parentStyles.item(index);
+                    if (property.startsWith('--vscode-')) {
+                        iframeDoc.documentElement.style.setProperty(property, parentStyles.getPropertyValue(property));
+                    }
+                }
             };
             syncTheme();
 
-            // Set up a mutation observer on the parent body to watch for theme changes
             const observer = new MutationObserver(syncTheme);
-            observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+            observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
 
-            // 3) Create a container inside the iframe for Vue to mount to
             const container = iframeDoc.createElement('div');
             container.style.height = '100%';
             container.style.width = '100%';
-            // Vue Flow works best when the body has a defined height
             iframeDoc.body.style.height = '100vh';
             iframeDoc.body.style.margin = '0';
             iframeDoc.body.appendChild(container);
 
-            // 4) Mount Vue using props
             const app = createApp(AppVscode, {
                 rdfString: data.text(),
                 contentType: data.mime

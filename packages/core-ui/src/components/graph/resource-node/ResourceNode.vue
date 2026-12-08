@@ -6,6 +6,7 @@ import { Handle, Position, useVueFlow } from '@vue-flow/core'
 
 import RdfTerm from '../../RdfTerm.vue'
 import type { Term } from '@rdfjs/types';
+import { colorPalette } from '@/resources-utils';
 
 const { fitView, nodeLookup} = useVueFlow()
 
@@ -40,6 +41,7 @@ function zoomToNode(term: Term) {
             v-for="(avatar, index) in props.data.resource.avatars"
             :key="index"
             class="avatar-circle"
+            :data-avatar-color-index="colorPalette.indexOf(avatar.color) % 6"
             :style="{ backgroundColor: avatar.color }"
           >
             {{ avatar.label }}
@@ -90,7 +92,7 @@ function zoomToNode(term: Term) {
   border-radius: 0.75rem;
   background-color: var(--clr-n-0, #ffffff);
   border: 1px solid var(--clr-p-500, #A89271);
-  box-shadow: 0 12px 28px -12px rgba(103, 89, 69, 0.35);
+  box-shadow: var(--sketch-card-shadow, 0 12px 28px -12px rgba(103, 89, 69, 0.35));
   min-width: 500px;
   width: max-content;
   max-width: max-content;
@@ -99,7 +101,7 @@ function zoomToNode(term: Term) {
 }
 
 .resource-card:hover {
-  box-shadow: 0 20px 40px -20px rgba(103, 89, 69, 0.55);
+  box-shadow: var(--sketch-card-shadow-hover, 0 20px 40px -20px rgba(103, 89, 69, 0.55));
 }
 
 .resource-card-header {
@@ -108,14 +110,14 @@ function zoomToNode(term: Term) {
     justify-content: flex-start;
     gap: 1rem;
     padding: 0.875rem 1.25rem;
-    background: radial-gradient(120% 140% at 15% 0%, #2d2419 0%, #1b1712 72%);
+    background: var(--sketch-node-header-background, radial-gradient(120% 140% at 15% 0%, #2d2419 0%, #1b1712 72%));
     border-bottom: 2px solid var(--clr-p-500, #A89271);
 }
 
 .resource-title {
   display: flex;
   flex-direction: column;
-  color: #fff7e6;
+  color: var(--sketch-node-header-text, #fff7e6);
   font-family: var(--ff-secondary, sans-serif);
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -136,9 +138,9 @@ function zoomToNode(term: Term) {
   font-size: 1rem;
   font-family: var(--ff-secondary, sans-serif);
   font-weight: 600;
-  color: #1b1712;
-  border: 1.5px solid #1b1712;
-  box-shadow: 0 0 0 1px rgba(168, 146, 113, 0.5);
+  color: var(--sketch-node-avatar-text, #1b1712);
+  border: 1.5px solid var(--sketch-node-avatar-border, #1b1712);
+  box-shadow: var(--sketch-node-avatar-shadow, 0 0 0 1px rgba(168, 146, 113, 0.5));
   user-select: none;
   flex-shrink: 0;
 }
@@ -163,7 +165,7 @@ function zoomToNode(term: Term) {
 }
 
 .table-row:hover {
-  background-color: var(--clr-p-50, #FFFEF5);
+  background-color: var(--sketch-node-row-hover, var(--clr-p-50, #FFFEF5));
 }
 
 .table-row:last-child {
@@ -173,14 +175,14 @@ function zoomToNode(term: Term) {
   display: table-cell;
   padding: 12px 10px;
   text-align: left;
-  color: #1b1712;
+  color: var(--sketch-node-text, #1b1712);
   vertical-align: top;
 }
 
 .predicate {
   padding-left: 18px;
   font-weight: 500;
-  color: var(--clr-p-600, #675945);
+  color: var(--sketch-node-muted-text, var(--clr-p-600, #675945));
 }
 .object {
   padding-right: 18px;
