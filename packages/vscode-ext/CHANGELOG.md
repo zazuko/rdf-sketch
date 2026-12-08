@@ -1,5 +1,10 @@
 # Change Log
 
+## 1.1.4
+- Fix issue with notebook renderer not displaying content correctly
+- Update dependencies
+- Fix layout timing issue
+
 ## 1.1.3
 - Fix no visualisation if no links
 
