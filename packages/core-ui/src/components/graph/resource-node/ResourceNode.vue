@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import type { Resource } from '@/model/resource.model';
+import type { Property, Resource } from '@/model/resource.model';
 import type { NodeProps } from '@vue-flow/core'  
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 
@@ -12,6 +12,15 @@ const { fitView, nodeLookup} = useVueFlow()
 
 // props were passed from the slot using `v-bind="customNodeProps"`
 const props = defineProps<NodeProps<{resource: Resource, env: any}>>()
+
+function hasLinkValue(property: Property): boolean {
+  for (const value of property.values) {
+    if (value.termType === 'NamedNode' || value.termType === 'BlankNode') {
+      return true;
+    }
+  }
+  return false;
+}
 
 
 function zoomToNode(term: Term) {
@@ -58,11 +67,14 @@ function zoomToNode(term: Term) {
       </header>
       <div class="table-container">
         <div v-for="(property, index) in props.data.resource.properties" :key="index" :data-id="property.id" class="table-row">
-          <div>
-            <div v-for="value in property.values" :key="value.value" style="position: relative;">
-              <Handle v-if="value.termType === 'NamedNode' || value.termType === 'BlankNode'" type="source" :position="Position.Left" :id="`${props.data.resource.id}-${property.id}-left`" style="opacity: 0" :connectable="false"></Handle>
-            </div>
-          </div>
+          <Handle
+            v-if="hasLinkValue(property)"
+            type="source"
+            :position="Position.Left"
+            :id="`${props.data.resource.id}-${property.id}-left`"
+            style="opacity: 0;"
+            :connectable="false"
+          />
           <div class="predicate">
             {{ property.name }}
           </div>
@@ -73,9 +85,14 @@ function zoomToNode(term: Term) {
             </div>
           </div>
 
-          <div v-for="value in property.values" :key="value.value" style="position: relative;">
-            <Handle v-if="value.termType === 'NamedNode' || value.termType === 'BlankNode'" type="source" :position="Position.Right" :id="`${props.data.resource.id}-${property.id}-right`" style="opacity: 0;" :connectable="false"/>
-          </div>
+          <Handle
+            v-if="hasLinkValue(property)"
+            type="source"
+            :position="Position.Right"
+            :id="`${props.data.resource.id}-${property.id}-right`"
+            style="opacity: 0;"
+            :connectable="false"
+          />
         </div>
       </div>
     </div>
@@ -151,17 +168,17 @@ function zoomToNode(term: Term) {
 
 
 .table-container {
-  display: table;
+  display: grid;
+  grid-template-columns: auto 1fr;
   width: 100%;
-  border-collapse: collapse;
 }
 
 .table-row {
-  display: table-row;
-  position: relative !important;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  position: relative;
   border-bottom: 1px solid var(--clr-n-20, #E5E5E5);
-  right: 0;
-  top: 0;
 }
 
 .table-row:hover {
@@ -172,11 +189,9 @@ function zoomToNode(term: Term) {
   border-bottom: none;
 }
 .predicate, .object {
-  display: table-cell;
   padding: 12px 10px;
   text-align: left;
   color: var(--sketch-node-text, #1b1712);
-  vertical-align: top;
 }
 
 .predicate {
