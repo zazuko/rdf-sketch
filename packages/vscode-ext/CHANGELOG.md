@@ -1,5 +1,8 @@
 # Change Log
 
+## 1.1.5
+- Fix arrow start position to match the resource node
+
 ## 1.1.4
 - Fix issue with notebook renderer not displaying content correctly
 - Update dependencies
