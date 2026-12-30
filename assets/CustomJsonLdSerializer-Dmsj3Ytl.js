@@ -1,0 +1,1 @@
+import{n as e}from"./main-C7VGAwnE.js";var t=class extends e{constructor({...e}={}){super({encoding:`string`,...e})}};export{t as default};

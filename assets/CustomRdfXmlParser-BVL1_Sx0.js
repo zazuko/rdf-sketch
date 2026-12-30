@@ -1,0 +1,1 @@
+import{t}from"./main-C7VGAwnE.js";var e=t(),n=class extends e.RdfXmlParser{constructor({factory:t,...e}={}){super({...e,dataFactory:t})}};export{n as default};
