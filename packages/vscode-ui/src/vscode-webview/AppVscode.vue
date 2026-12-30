@@ -9,11 +9,9 @@ import toStream from 'string-to-stream';
 import type { Dataset, Term } from '@rdfjs/types';
 
 import SPOSearch from '@/components/SPOSearch.vue';
-
-import { useVueFlow } from '@vue-flow/core';
 import type { RdfPrefix } from '@/components/RdfEditor.vue';
 
-const { fitView, nodeLookup } = useVueFlow();
+const graphViewRef = ref<InstanceType<typeof GraphView> | null>(null);
 
 const props = defineProps<{
   rdfString?: string;
@@ -120,18 +118,7 @@ function toggleSearch() {
 }
 
 function onNdeSelected(term: Term) {
-  if (!(term.termType === 'NamedNode' || term.termType === 'BlankNode')) {
-    return;
-  }
-  const node = nodeLookup.value.get(term.value);
-  if (!node) {
-    return;
-  }
-  fitView({
-    nodes: [node.id],
-    duration: 1000,
-    padding: 0.3
-  });
+  graphViewRef.value?.zoomToTerm(term);
 }
 </script>
 
@@ -157,7 +144,7 @@ function onNdeSelected(term: Term) {
       :style="{ flex: hideSearchPanel ? '1 1 100%' : `0 0 ${splitPercent}%` }"
       style="width: 100%; position: relative; min-height: 0;"
     >
-      <GraphView :dataset="dataset" style="height: 100%; width: 100%; position: absolute; top: 0; left: 0;" />
+      <GraphView ref="graphViewRef" :dataset="dataset" style="height: 100%; width: 100%; position: absolute; top: 0; left: 0;" />
     </div>
 
     <template v-if="!hideSearchPanel">

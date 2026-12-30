@@ -1,48 +1,47 @@
 <script lang="ts" setup>
-import { computed, type CSSProperties } from 'vue'
-import type { EdgeProps, GraphNode, MarkerType } from '@vue-flow/core'
-import { BaseEdge, getBezierPath } from '@vue-flow/core'
+import { computed } from 'vue'
+import type { EdgeProps } from '@xyflow/vue'
+import { BaseEdge, Position, getBezierPath, useInternalNode } from '@xyflow/vue'
 import { getEdgeParams } from './floating-edge-utils'
 
-interface FloatingEdgeProps extends EdgeProps {
-  id: string
-  source: string
-  target: string
-  markerEndId?: string
-  sourceNode: GraphNode
-  targetNode: GraphNode
-  style?: CSSProperties
-  markerEnd: MarkerType | string
-  markerStart: MarkerType | string
-}
+const props = defineProps<EdgeProps>()
 
-const props = defineProps<FloatingEdgeProps>()
+const sourceNode = useInternalNode(() => props.source)
+const targetNode = useInternalNode(() => props.target)
 
-const edgeParams = computed(() => getEdgeParams(props.sourceNode, props.targetNode))
+const edgeParams = computed(() => {
+  if (!sourceNode.value || !targetNode.value) {
+    return null
+  }
+  return getEdgeParams(sourceNode.value, targetNode.value)
+})
 
-const newEdgePath = computed(
-  () => {
-    if(!edgeParams.value.sx) {
-      return '';
-    }
+const newEdgePath = computed(() => {
+  if (!edgeParams.value || !Number.isFinite(edgeParams.value.sx)) {
+    return null
+  }
 
-    
-    const sx = props.sourceX  < props.targetX ? props.sourceX  - 3 : props.sourceX + 3;
-    const sy = props.sourceY;
-    const sourcePos = props.sourcePosition;
-      return getBezierPath({
-        sourceX: sx,
-        sourceY: sy,
-        targetX: edgeParams.value.tx < edgeParams.value.sx ? edgeParams.value.tx + 3 : edgeParams.value.tx - 3,
-        targetY: edgeParams.value.ty,
-        sourcePosition: sourcePos,
-        targetPosition: edgeParams.value.targetPos,
-      })
-    }
-)
-
+  const sx = props.sourcePosition === Position.Right ? props.sourceX - 3 : props.sourceX + 3
+  const sy = props.sourceY
+  const sourcePos = props.sourcePosition
+  return getBezierPath({
+    sourceX: sx,
+    sourceY: sy,
+    targetX: edgeParams.value.tx < edgeParams.value.sx ? edgeParams.value.tx + 3 : edgeParams.value.tx - 3,
+    targetY: edgeParams.value.ty,
+    sourcePosition: sourcePos,
+    targetPosition: edgeParams.value.targetPos,
+  })
+})
 </script>
 
 <template>
-  <BaseEdge :id="id" :path="newEdgePath[0]" :marker-start="markerStart" :marker-end="markerEnd" :style="style" />
+  <BaseEdge
+    v-if="newEdgePath"
+    :id="id"
+    :path="newEdgePath[0]"
+    :marker-start="markerStart"
+    :marker-end="markerEnd"
+    :style="style"
+  />
 </template>
