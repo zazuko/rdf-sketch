@@ -4,17 +4,17 @@
         <div class="loader"></div>
         <div style="margin-top: 1rem; font-family: sans-serif;">Rendering graph layout...</div>
       </div>
-    <VueFlow 
-    :nodes="nodes" 
-    :edges="edges" 
-    :min-zoom="0.00005" 
+    <VueFlow
+    v-model:nodes="nodes"
+    v-model:edges="edges"
+    :min-zoom="0.00005"
     :max-zoom="10"
-    :fit-view-on-init="true"
+    :fit-view="true"
     @nodes-initialized="onNodesInitialized"
     @node-drag="onNodeDrag"
-    @edge-click="zoomToNode" 
+    @edge-click="zoomToEdgeSource"
     >
-   
+
       <template #node-custom="customNodeProps">
       <ResourceNode v-bind="customNodeProps" />
     </template>
@@ -27,34 +27,43 @@
 
 <script setup lang="ts">
 
-import { computed, nextTick, onBeforeUnmount, ref, watch, type PropType } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type PropType } from 'vue';
 
+import type { Link } from '@/model/link.model';
 import type { Resource } from '@/model/resource.model';
-import type { Dataset } from '@rdfjs/types';
+import type { Dataset, Term } from '@rdfjs/types';
 
-import { VueFlow, useVueFlow, type Node, type Edge, type NodeDragEvent, MarkerType, type EdgeMouseEvent} from '@vue-flow/core';
+import {
+  VueFlow,
+  setupVueFlow,
+  MarkerType,
+  type Node,
+  type Edge,
+  type NodeDragEvent,
+  type EdgeMouseEvent,
+} from '@xyflow/vue';
 
 import { linksFromResources, resourcesFromDataset } from '../resources-utils';
-import { useLayout } from '../layout/use-layout'; 
+import { useLayout } from '../layout/use-layout';
 
-import ResourceNode  from './graph/resource-node/ResourceNode.vue'
+import ResourceNode from './graph/resource-node/ResourceNode.vue';
 import FloatingEdge from './graph/floating-edge/FloatingEdge.vue';
 
 
-export type CustomNodeTypes = 'custom' | 'special'
-export type CustomNode = Node<Resource, {}, CustomNodeTypes>
-type CustomEdgeTypes = 'custom' | 'special'
-export type CustomEdge = Edge<any, any, CustomEdgeTypes>
+export type CustomNodeTypes = 'custom' | 'special';
+export type CustomNode = Node<{ resource: Resource }, CustomNodeTypes>;
+type CustomEdgeTypes = 'custom' | 'special';
+export type CustomEdge = Edge<Link, CustomEdgeTypes>;
 
 const props = defineProps({
   dataset: {
     type: Object as PropType<Dataset>,
     required: true
   }
-})
+});
 
-const { elkLayout } = useLayout()
-const { fitView, nodeLookup } = useVueFlow()
+const { elkLayout } = useLayout();
+const { fitView, getInternalNode, getNode } = setupVueFlow<CustomNode, CustomEdge>();
 
 const resources = computed(() => {
   const res = resourcesFromDataset(props.dataset);
@@ -66,9 +75,9 @@ const links = computed(() => {
   return lks;
 });
 
-const nodes = ref<CustomNode[]>([])
-const edges = ref<CustomEdge[]>([])
-const isLoading = ref<boolean>(false)
+const nodes = shallowRef<CustomNode[]>([]);
+const edges = shallowRef<CustomEdge[]>([]);
+const isLoading = ref<boolean>(false);
 let hasLaidOut = false;
 let layoutRunId = 0;
 let layoutTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -115,7 +124,7 @@ watch([resources, links], async ([newResources, newLinks]) => {
     position: { x: 0, y: 0 },
     data: { resource },
     style: { opacity: 0 } // Hide nodes until layout is calculated
-  })) as CustomNode[];
+  }));
 
   edges.value = newLinks.map(link => ({
     id: `${link.source}-${link.sourceProperty}-${link.target}`,
@@ -123,10 +132,11 @@ watch([resources, links], async ([newResources, newLinks]) => {
     target: link.target,
     sourceHandle: `${link.source}-${link.sourceProperty}-right`,
     animated: false,
+    hidden: true, // Hide edges until layout is calculated
     data: link,
     type: 'custom',
-    markerEnd: MarkerType.ArrowClosed
-  })) as CustomEdge[];
+    markerEnd: { type: MarkerType.ArrowClosed }
+  }));
 
   await nextTick();
   if (currentRunId !== layoutRunId) return;
@@ -134,8 +144,8 @@ watch([resources, links], async ([newResources, newLinks]) => {
   // When existing node IDs are reused (e.g., changing RDF format or updating properties),
   // Vue Flow keeps their previous dimensions so @nodes-initialized does not re-fire.
   const allNodesMeasured = nodes.value.length > 0 && nodes.value.every(n => {
-    const internalNode = nodeLookup.value.get(n.id);
-    return (internalNode?.dimensions?.width ?? 0) > 0 && (internalNode?.dimensions?.height ?? 0) > 0;
+    const internalNode = getInternalNode(n.id);
+    return (internalNode?.measured?.width ?? 0) > 0 && (internalNode?.measured?.height ?? 0) > 0;
   });
 
   if (allNodesMeasured) {
@@ -159,37 +169,44 @@ async function onNodesInitialized() {
 
   clearLayoutTimers();
 
-  // Wait a moment for Vue Flow to fully apply CSS and typography rendering to DOM 
-  // so that node.dimensions gets accurately populated by the internal ResizeObserver.
+  // Wait a moment for Vue Flow to fully apply CSS and typography rendering to DOM
+  // so that internalNode.measured gets accurately populated by the internal ResizeObserver.
   layoutTimeout = setTimeout(async () => {
     if (currentRunId !== layoutRunId) return;
     try {
-      // Vue Flow stores actual DOM dimensions in its internal nodeLookup state!
-      // We must merge these dimensions into our node array before layout.
+      // Vue Flow stores actual DOM dimensions on the InternalNode's measured property!
+      // Merge these dimensions before running ELK layout.
       const nodesWithDimensions = nodes.value.map(n => {
-        const internalNode = nodeLookup.value.get(n.id)
+        const internalNode = getInternalNode(n.id);
         return {
           ...n,
           dimensions: {
-            width: internalNode?.dimensions?.width || 500,
-            height: internalNode?.dimensions?.height || 200
+            width: internalNode?.measured?.width || 500,
+            height: internalNode?.measured?.height || 200
           }
-        }
+        };
       });
 
       const nodesWithLayout = await elkLayout(nodesWithDimensions, edges.value);
       if (currentRunId !== layoutRunId) return;
 
       if (nodesWithLayout) {
-        nodes.value = (nodesWithLayout as any).nodes.map((n: CustomNode) => ({
+        nodes.value = nodesWithLayout.nodes.map(({ dimensions: _dimensions, ...n }: CustomNode & { dimensions?: unknown }) => ({
           ...n,
           style: { opacity: 1 } // Show nodes once layout is applied
         }));
-        edges.value = (nodesWithLayout as any).edges as CustomEdge[];
+        edges.value = (nodesWithLayout.edges as CustomEdge[]).map((e) => ({
+          ...e,
+          hidden: false // Show edges once layout is applied
+        }));
       } else {
         nodes.value = nodes.value.map((n: CustomNode) => ({
           ...n,
           style: { opacity: 1 }
+        }));
+        edges.value = edges.value.map((e: CustomEdge) => ({
+          ...e,
+          hidden: false
         }));
       }
     } finally {
@@ -200,94 +217,95 @@ async function onNodesInitialized() {
 
     fitViewTimeout = setTimeout(() => {
       if (currentRunId !== layoutRunId) return;
-      fitView({ padding: 0.1, duration: 800 })
+      fitView({ padding: 0.1, duration: 800 });
     }, 200);
   }, 50);
 }
 
-function onNodeDrag(nodeDragEvent: NodeDragEvent) {
+function onNodeDrag(nodeDragEvent: NodeDragEvent<CustomNode>) {
   const focusNode = nodeDragEvent.node;
-  
-  // outgoing arrows: here we check the if we have to use the right or left handle for the focus and target node
-  const linksFromFocusNodeToTarget = edges.value.filter(e => e.source === focusNode.id);
-  const targetNodes = linksFromFocusNodeToTarget.flatMap(e => nodeLookup.value.get(e.target)) as CustomNode[];
-  targetNodes.forEach(targetNode=> {
-    if(targetNode?.position.x < focusNode.position.x) {
-      // the target node is left check if we have to update the handle of the edge 
-      const edgesToCheck = edges.value.filter(e => e.source === focusNode.id && e.target === targetNode.id);
-      
-      edgesToCheck.forEach(e => {
-        const currentSourceHandle = e.sourceHandle;
-        if(currentSourceHandle?.endsWith('-right')) {
-          e.sourceHandle = `${focusNode.id}-${e.data?.sourceProperty}-left`;
-        }
-      })
-    } else {
-     // the target node is left check if we have to update the handle of the edge 
-     const edgesToCheck = edges.value.filter(e => e.source === focusNode.id && e.target === targetNode.id);
-      edgesToCheck.forEach(e => {
-        const currentSourceHandle = e.sourceHandle;
-        if(currentSourceHandle?.endsWith('-left')) {
-          e.sourceHandle = `${focusNode.id}-${e.data?.sourceProperty}-right`;
-        }
-      })
+  const focusX = getInternalNode(focusNode.id)?.internals.positionAbsolute.x ?? focusNode.position.x;
+
+  let changed = false;
+  const updatedEdges = edges.value.map((edge) => {
+    // outgoing arrows: check whether to use the left or right handle on the dragged node
+    if (edge.source === focusNode.id) {
+      const targetNode = getInternalNode(edge.target);
+      if (!targetNode) return edge;
+      const targetX = targetNode.internals.positionAbsolute.x;
+      const desiredSide = targetX < focusX ? 'left' : 'right';
+      const nextHandle = `${focusNode.id}-${edge.data?.sourceProperty}-${desiredSide}`;
+      if (edge.sourceHandle !== nextHandle) {
+        changed = true;
+        return { ...edge, sourceHandle: nextHandle };
+      }
+    } else if (edge.target === focusNode.id) {
+      // incoming arrows: check whether the source node should connect from its right or left handle
+      const sourceNode = getInternalNode(edge.source);
+      if (!sourceNode) return edge;
+      const sourceX = sourceNode.internals.positionAbsolute.x;
+      const desiredSide = sourceX < focusX ? 'right' : 'left';
+      const nextHandle = `${sourceNode.id}-${edge.data?.sourceProperty}-${desiredSide}`;
+      if (edge.sourceHandle !== nextHandle) {
+        changed = true;
+        return { ...edge, sourceHandle: nextHandle };
+      }
     }
-  })
-  // end outgoing arrows
-
-
-  // incoming arrows:  here we check the if we have to use the right or left handle for the focus and source node
-  const linksFromEdgesToFocusNode = edges.value.filter(e => e.target === focusNode.id);
-  const sourceNodes = linksFromEdgesToFocusNode.flatMap(e => {
-    const n = nodeLookup.value.get( e.source);
-    return n ? [n] : [];
+    return edge;
   });
-    // iterate over all target nodes and check if focusNode is left or right of the target node
-    sourceNodes.forEach(sourceNode => {
-    // is targetNode left of focusNode?
-    if(sourceNode.position.x < focusNode.position.x) {
-      // the target node is left check if we have to update the handle of the edge 
-      const edgesToCheck = edges.value.filter(e => e.target === focusNode.id && e.source === sourceNode.id);
-      
-      edgesToCheck.forEach(e => {
-        const currentSourceHandle = e.sourceHandle;
-        if(currentSourceHandle && currentSourceHandle.endsWith('-left')) {
-          e.sourceHandle = `${sourceNode!.id}-${e.data!.sourceProperty}-right`;
-        }
-      })
-    } else {
-     // the target node is right check if we have to update the handle of the edge 
 
-     const edgesToCheck = edges.value.filter(e => e.target === focusNode.id && e.source === sourceNode.id);
-      edgesToCheck.forEach(e => {
-        const currentSourceHandle = e.sourceHandle;
-        if(currentSourceHandle && currentSourceHandle?.endsWith('-right')) {
-
-          e.sourceHandle = `${sourceNode.id}-${e.data!.sourceProperty}-left`;
-        }
-      })
-    }
-  })
-  // incoming arrows
-
-  // update the edges with the new handles
-  edges.value = [...edges.value];
+  if (changed) {
+    edges.value = updatedEdges;
+  }
 }
 
- function zoomToNode(e: EdgeMouseEvent) {
-	fitView({
-		nodes: [e.edge.sourceNode.id],
-		duration: 1000, // use this if you want a smooth transition to the node
-		padding: 0.3 // use this for some padding around the node
-	})
-} 
+function zoomToEdgeSource(e: EdgeMouseEvent<CustomEdge>) {
+  fitView({
+    nodes: [{ id: e.edge.source }],
+    duration: 1000, // use this if you want a smooth transition to the node
+    padding: 0.3 // use this for some padding around the node
+  });
+}
+
+function zoomToTerm(term: Term) {
+  if (!(term.termType === 'NamedNode' || term.termType === 'BlankNode')) {
+    return;
+  }
+  const node = getNode(term.value);
+  if (!node) {
+    return;
+  }
+  fitView({
+    nodes: [{ id: node.id }],
+    duration: 1000,
+    padding: 0.3
+  });
+}
+
+function zoomFitView() {
+  setTimeout(() => {
+    fitView({
+      duration: 1000,
+      padding: 0.3
+    });
+  }, 100);
+}
+
+defineExpose({
+  zoomToTerm,
+  zoomFitView
+});
 
 </script>
 
 <style>
 
-@import '@vue-flow/core/dist/style.css';
-@import '@vue-flow/core/dist/theme-default.css';
+@import '@xyflow/vue/style.css';
+
+.vue-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: #b1b1b7;
+}
 
 #menu {
   position: fixed;

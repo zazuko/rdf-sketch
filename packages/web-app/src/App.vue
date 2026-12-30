@@ -12,9 +12,8 @@ import type { Dataset, Term } from "@rdfjs/types";
 import { prefixMap } from "@/rdf/prefix-map";
 import SPOSearch from "@/components/SPOSearch.vue";
 import ShareButton from "@/components/share-button/ShareButton.vue";
-import { useVueFlow } from "@vue-flow/core";
 
-const { fitView, nodeLookup } = useVueFlow();
+const graphViewRef = ref<InstanceType<typeof GraphView> | null>(null);
 
 const selectedFormat = ref<RdfFormat>(
   rdfFormats.find((f) => f.type === RdfSerializationType.Turtle)!,
@@ -146,27 +145,11 @@ function onFormatSelectChange(event: Event) {
 }
 
 function onNdeSelected(term: Term) {
-  if (!(term.termType === "NamedNode" || term.termType === "BlankNode")) {
-    return;
-  }
-  const node = nodeLookup.value.get(term.value);
-  if (!node) {
-    return;
-  }
-  fitView({
-    nodes: [node.id],
-    duration: 1000,
-    padding: 0.3,
-  });
+  graphViewRef.value?.zoomToTerm(term);
 }
 
 function zoomFitView() {
-  setTimeout(() => {
-    fitView({
-      duration: 1000,
-      padding: 0.3,
-    });
-  }, 100);
+  graphViewRef.value?.zoomFitView();
 }
 
 function simpleHash(str: string): number {
@@ -380,6 +363,7 @@ function simpleHash(str: string): number {
 
         <div class="splitter-panel" style="flex: 1 1 0; position: relative">
           <GraphView
+            ref="graphViewRef"
             :dataset="dataset"
             style="position: absolute; top: 0; left: 0; right: 0; bottom: 0"
           />

@@ -80,14 +80,23 @@ export function useLayout() {
             .layout(graph as any)
             .then((layoutedGraph) => {
                 const nodesWithPosition = nodes.map(node => {
-                    const elkNode = layoutedGraph.children.find((n) => n.id === node.id)
-                    node.position = { x: elkNode.x, y: elkNode.y }
-                    return node;
+                    const elkNode = layoutedGraph.children?.find((n) => n.id === node.id);
+                    if (!elkNode || elkNode.x === undefined || elkNode.y === undefined) {
+                        return node;
+                    }
+                    return {
+                        ...node,
+                        position: { x: elkNode.x, y: elkNode.y },
+                    };
                 });
 
                 const updatedEdges = edges.map((edge) => {
-                    const sourceNode = nodesWithPosition.find((node) => node.id === edge.source)
-                    const targetNode = nodesWithPosition.find((node) => node.id === edge.target)
+                    const sourceNode = nodesWithPosition.find((node) => node.id === edge.source);
+                    const targetNode = nodesWithPosition.find((node) => node.id === edge.target);
+
+                    if (!sourceNode || !targetNode) {
+                        return edge;
+                    }
 
                     // Determine side based on relative positions after layout
                     const side = sourceNode.position.x < targetNode.position.x ? 'right' : 'left';

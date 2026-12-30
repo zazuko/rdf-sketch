@@ -1,17 +1,19 @@
 <script setup lang="ts">
 
 import type { Property, Resource } from '@/model/resource.model';
-import type { NodeProps } from '@vue-flow/core'  
-import { Handle, Position, useVueFlow } from '@vue-flow/core'
+import type { Node, NodeProps } from '@xyflow/vue';
+import { Handle, Position, useVueFlow } from '@xyflow/vue';
 
-import RdfTerm from '../../RdfTerm.vue'
+import RdfTerm from '../../RdfTerm.vue';
 import type { Term } from '@rdfjs/types';
 import { colorPalette } from '@/resources-utils';
 
-const { fitView, nodeLookup} = useVueFlow()
+type ResourceFlowNode = Node<{ resource: Resource }, string>;
+
+const { fitView, getNode } = useVueFlow();
 
 // props were passed from the slot using `v-bind="customNodeProps"`
-const props = defineProps<NodeProps<{resource: Resource, env: any}>>()
+const props = defineProps<NodeProps<ResourceFlowNode>>();
 
 function hasLinkValue(property: Property): boolean {
   for (const value of property.values) {
@@ -25,22 +27,28 @@ function hasLinkValue(property: Property): boolean {
 
 function zoomToNode(term: Term) {
   if (!(term.termType === 'NamedNode' || term.termType === 'BlankNode')) {
-    return
+    return;
   }
-  const node = nodeLookup.value.get(term.value);
+  const node = getNode(term.value);
   if (!node) {
-    return
+    return;
   }
-	fitView({
-		nodes: [node.id],
-		duration: 1000, // use this if you want a smooth transition to the node
-		padding: 0.3 // use this for some padding around the node
-	})
+  fitView({
+    nodes: [{ id: node.id }],
+    duration: 1000, // use this if you want a smooth transition to the node
+    padding: 0.3 // use this for some padding around the node
+  });
 }
 </script>
 
 <template>
-  <div >
+  <div>
+    <Handle
+      type="target"
+      :position="Position.Top"
+      style="opacity: 0; pointer-events: none;"
+      :is-connectable="false"
+    />
     <div class="resource-card">
 
       <header class="resource-card-header">
@@ -73,7 +81,7 @@ function zoomToNode(term: Term) {
             :position="Position.Left"
             :id="`${props.data.resource.id}-${property.id}-left`"
             style="opacity: 0;"
-            :connectable="false"
+            :is-connectable="false"
           />
           <div class="predicate">
             {{ property.name }}
@@ -81,7 +89,7 @@ function zoomToNode(term: Term) {
 
           <div class="object">
             <div v-for="value in property.values" :key="value.value" @click="zoomToNode(value)">
-              <RdfTerm :term="value" :env="props.data.env" :show-arrow="property.name !== 'rdf:type'" />
+              <RdfTerm :term="value" :show-arrow="property.name !== 'rdf:type'" />
             </div>
           </div>
 
@@ -91,7 +99,7 @@ function zoomToNode(term: Term) {
             :position="Position.Right"
             :id="`${props.data.resource.id}-${property.id}-right`"
             style="opacity: 0;"
-            :connectable="false"
+            :is-connectable="false"
           />
         </div>
       </div>
